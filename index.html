@@ -1,0 +1,1904 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>こころと体調の共有ノート - ゆるやかケア</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Zen Maru Gothic (温かみのある丸ゴシック) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- モジュール読み込み前のクリック対策用先行グローバル定義 -->
+    <script>
+        window.__pendingCalls = [];
+        ['openUpdateModal', 'closeUpdateModal', 'openMemberModal', 'closeMemberModal', 'switchTab', 'setMemberFilter', 'setMyHistoryFilter', 'changeMonth', 'selectCalendarDate', 'toggleTaskComplete', 'deleteTask', 'copyInviteCode', 'copyInviteMessage', 'regenerateInviteCode', 'promptRenameOwner', 'handleRemoveMember', 'selectModalMental', 'selectModalPhysical', 'toggleModalNg', 'setAlertPreset'].forEach(function(fnName) {
+            window[fnName] = function() {
+                var args = Array.prototype.slice.call(arguments);
+                if (window.__appActions && typeof window.__appActions[fnName] === 'function') {
+                    return window.__appActions[fnName].apply(null, args);
+                }
+                window.__pendingCalls.push({ fnName: fnName, args: args });
+            };
+        });
+    </script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Zen Maru Gothic"', 'sans-serif'],
+                    },
+                    colors: {
+                        warm: {
+                            50: '#FDFBF7',
+                            100: '#F7F2E9',
+                            200: '#EFE5D5',
+                            300: '#E2D0B5',
+                            400: '#D1B48C',
+                            500: '#C09866',
+                            600: '#A67C4E',
+                            700: '#88613C',
+                            800: '#6E4F34',
+                            900: '#5A412C',
+                        },
+                        sage: {
+                            50: '#F4F7F4',
+                            100: '#E4ECE5',
+                            500: '#6B9071',
+                            600: '#537358',
+                        },
+                        coral: {
+                            50: '#FFF5F5',
+                            100: '#FFE3E3',
+                            500: '#F06565',
+                            600: '#D94848',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #FDFBF7;
+            color: #4A3F35;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* スクロールバー非表示（横スクロール領域用） */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* アニメーション */
+        @keyframes pulse-gentle {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.015); }
+        }
+        .animate-pulse-gentle {
+            animation: pulse-gentle 3s infinite ease-in-out;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(8px);
+        }
+    </style>
+</head>
+<body class="min-h-screen pb-24 selection:bg-warm-200">
+
+    <!-- トースト通知（alertの代わり） -->
+    <div id="toast-container" class="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 w-11/12 max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- ヘッダー -->
+    <header class="sticky top-0 z-30 bg-warm-50/95 backdrop-blur-md border-b border-warm-200 px-4 py-3 shadow-sm">
+        <div class="max-w-2xl mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <div class="w-9 h-9 rounded-2xl bg-warm-400 text-white flex items-center justify-center shadow-sm">
+                    <i data-lucide="heart-handshake" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-base font-bold text-warm-900 leading-tight">ゆるやかケアノート</h1>
+                    <p class="text-[11px] text-warm-600 flex items-center gap-1">
+                        <span id="sync-indicator" class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+                        <span id="sync-text">接続中...</span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- 「今の自分」切り替えセレクター -->
+            <div class="flex items-center gap-1.5 bg-white border border-warm-200 rounded-full px-2.5 py-1 shadow-sm">
+                <span class="text-xs text-warm-600 font-medium">操作中:</span>
+                <select id="active-user-select" class="text-xs font-bold text-warm-900 bg-transparent focus:outline-none cursor-pointer pr-1">
+                    <!-- JSで動的生成 -->
+                </select>
+                <button onclick="openProfileModal()" class="p-1.5 rounded-full bg-warm-50 hover:bg-warm-100 text-warm-700 border border-warm-200 transition" title="名前・アイコンを変更">
+                    <i data-lucide="user-pen" class="w-3.5 h-3.5 text-warm-600"></i>
+                </button>
+                <button onclick="openMemberModal()" class="flex items-center gap-1 text-[11px] font-bold bg-warm-100 hover:bg-warm-200 text-warm-800 px-2 py-1 rounded-full transition" title="招待・メンバー管理">
+                    <i data-lucide="key-round" class="w-3.5 h-3.5 text-warm-600"></i>
+                    <span>招待制</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ領域 -->
+    <main class="max-w-2xl mx-auto px-4 pt-4 space-y-5">
+
+        <!-- ========================================== -->
+        <!-- タブ1: みんなの状態（ホーム）               -->
+        <!-- ========================================== -->
+        <section id="tab-home" class="space-y-5">
+            
+            <!-- 全員の「必ず見てほしい重要事項」まとめバナー -->
+            <div id="global-alerts-section" class="space-y-2.5">
+                <!-- JSで動的にレンダリング -->
+            </div>
+
+            <!-- メンバー切り替えピル（全員表示 / 個別表示） -->
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1" id="member-filter-bar">
+                <!-- JSで動的にレンダリング -->
+            </div>
+
+            <!-- ステータス更新アクションカード（操作中の自分用） -->
+            <div class="bg-white rounded-3xl p-4 shadow-sm border border-warm-200 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div id="current-user-avatar" class="w-12 h-12 rounded-2xl bg-warm-100 flex items-center justify-center text-2xl shadow-inner">
+                        🐰
+                    </div>
+                    <div>
+                        <p class="text-xs text-warm-500 font-medium">今のあなたの状態は？</p>
+                        <p class="text-sm font-bold text-warm-900"><span id="current-user-name-label">自分</span>の記録を更新する</p>
+                        <p id="hourly-cooldown-text" class="text-[11px] text-sage-600 font-medium mt-0.5 flex items-center gap-1">
+                            <i data-lucide="clock" class="w-3 h-3"></i> 1時間ごとの記録ができます
+                        </p>
+                    </div>
+                </div>
+                <button onclick="openUpdateModal()" class="bg-warm-500 hover:bg-warm-600 active:scale-95 text-white font-bold text-sm px-4 py-3 rounded-2xl shadow-md transition flex items-center gap-1.5 shrink-0">
+                    <i data-lucide="edit-3" class="w-4 h-4"></i>
+                    <span>更新する</span>
+                </button>
+            </div>
+
+            <!-- メンバー別ステータスカード一覧 -->
+            <div id="members-cards-container" class="space-y-4">
+                <!-- JSで動的にレンダリング -->
+            </div>
+
+        </section>
+
+        <!-- ========================================== -->
+        <!-- タブ2: カレンダー・予定・やること           -->
+        <!-- ========================================== -->
+        <section id="tab-calendar" class="hidden space-y-5">
+            
+            <!-- 簡易カレンダーカード -->
+            <div class="bg-white rounded-3xl p-4 shadow-sm border border-warm-200">
+                <div class="flex items-center justify-between mb-3">
+                    <button onclick="changeMonth(-1)" class="p-2 rounded-xl hover:bg-warm-100 text-warm-700">
+                        <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                    </button>
+                    <h2 id="calendar-month-title" class="text-base font-bold text-warm-900">2026年 12月</h2>
+                    <button onclick="changeMonth(1)" class="p-2 rounded-xl hover:bg-warm-100 text-warm-700">
+                        <i data-lucide="chevron-right" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                
+                <!-- 曜日ヘッダー -->
+                <div class="grid grid-cols-7 text-center text-xs font-bold text-warm-500 mb-2">
+                    <div class="text-coral-500">日</div>
+                    <div>月</div>
+                    <div>火</div>
+                    <div>水</div>
+                    <div>木</div>
+                    <div>金</div>
+                    <div class="text-blue-500">土</div>
+                </div>
+                
+                <!-- 日付グリッド -->
+                <div id="calendar-grid" class="grid grid-cols-7 gap-1 text-center">
+                    <!-- JSで生成 -->
+                </div>
+            </div>
+
+            <!-- 選択された日のログ＆予定詳細 -->
+            <div class="bg-white rounded-3xl p-4 shadow-sm border border-warm-200 space-y-3">
+                <div class="flex items-center justify-between border-b border-warm-100 pb-2">
+                    <h3 id="selected-date-label" class="text-sm font-bold text-warm-900 flex items-center gap-1.5">
+                        <i data-lucide="calendar-days" class="w-4 h-4 text-warm-500"></i>
+                        <span>選択日の記録・予定</span>
+                    </h3>
+                    <span class="text-xs text-warm-500">タップで日付変更</span>
+                </div>
+                <div id="selected-date-logs" class="space-y-2 text-sm">
+                    <!-- JSで生成 -->
+                </div>
+            </div>
+
+            <!-- リマインダー＆やることタスク -->
+            <div class="bg-white rounded-3xl p-4 shadow-sm border border-warm-200 space-y-4">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-base font-bold text-warm-900 flex items-center gap-2">
+                        <i data-lucide="check-square" class="w-5 h-5 text-sage-500"></i>
+                        <span>リマインダー・やることリスト</span>
+                    </h3>
+                </div>
+
+                <!-- タスク追加フォーム -->
+                <form onsubmit="handleAddTask(event)" class="space-y-2 bg-warm-50 p-3 rounded-2xl border border-warm-200">
+                    <input type="text" id="new-task-title" required placeholder="例：14時に薬を飲む、無理せず横になる..." class="w-full bg-white px-3 py-2 rounded-xl border border-warm-200 text-sm focus:outline-none focus:border-warm-500">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input type="date" id="new-task-date" class="bg-white px-2.5 py-1.5 rounded-xl border border-warm-200 text-xs text-warm-800 focus:outline-none">
+                        <input type="time" id="new-task-time" class="bg-white px-2.5 py-1.5 rounded-xl border border-warm-200 text-xs text-warm-800 focus:outline-none">
+                        <select id="new-task-scope" class="bg-white px-2.5 py-1.5 rounded-xl border border-warm-200 text-xs text-warm-800 focus:outline-none">
+                            <option value="shared">みんなに共有</option>
+                            <option value="private">自分用メモタスク</option>
+                        </select>
+                        <button type="submit" class="ml-auto bg-sage-500 hover:bg-sage-600 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-sm transition flex items-center gap-1">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i> 追加
+                        </button>
+                    </div>
+                </form>
+
+                <!-- タスク一覧 -->
+                <div id="tasks-list-container" class="space-y-2">
+                    <!-- JSで生成 -->
+                </div>
+            </div>
+
+        </section>
+
+        <!-- ========================================== -->
+        <!-- タブ3: 自分の書いたこと（マイ履歴）         -->
+        <!-- ========================================== -->
+        <section id="tab-my-history" class="hidden space-y-5">
+            
+            <!-- マイステータスサマリー -->
+            <div class="bg-gradient-to-br from-warm-100 to-warm-50 rounded-3xl p-5 border border-warm-200 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-3">
+                        <span id="my-history-avatar" class="text-3xl bg-white w-12 h-12 rounded-2xl flex items-center justify-center shadow-sm">🐰</span>
+                        <div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-xs font-bold text-warm-600 bg-warm-200/70 px-2 py-0.5 rounded-full">マイページ振り返り</span>
+                                <button onclick="openProfileModal()" class="text-[11px] font-bold text-warm-700 bg-white/80 hover:bg-white border border-warm-200 px-2 py-0.5 rounded-full transition flex items-center gap-1">
+                                    <i data-lucide="pencil" class="w-3 h-3"></i> 名前変更
+                                </button>
+                            </div>
+                            <h2 id="my-history-name" class="text-lg font-bold text-warm-900 mt-0.5">自分の記録一覧</h2>
+                        </div>
+                    </div>
+                    <button onclick="openUpdateModal()" class="bg-white text-warm-800 border border-warm-300 text-xs font-bold px-3 py-2 rounded-xl shadow-sm hover:bg-warm-50">
+                        + 新規記録
+                    </button>
+                </div>
+                <p class="text-xs text-warm-700 leading-relaxed">
+                    あなたがこれまでに記録した「心の状態」「体調」「メモ」「重要事項」の履歴をまとめて見返せます。自分のペースの把握にお役立てください。
+                </p>
+            </div>
+
+            <!-- フィルターボタン（すべて / メモ付きのみ / 自分のタスク） -->
+            <div class="flex gap-2">
+                <button onclick="setMyHistoryFilter('all')" id="filter-my-all" class="flex-1 py-2 text-xs font-bold rounded-xl bg-warm-600 text-white shadow-sm transition">
+                    すべて表示
+                </button>
+                <button onclick="setMyHistoryFilter('memo')" id="filter-my-memo" class="flex-1 py-2 text-xs font-bold rounded-xl bg-white text-warm-700 border border-warm-200 transition">
+                    メモ・言葉のみ
+                </button>
+                <button onclick="setMyHistoryFilter('tasks')" id="filter-my-tasks" class="flex-1 py-2 text-xs font-bold rounded-xl bg-white text-warm-700 border border-warm-200 transition">
+                    自分のタスク
+                </button>
+            </div>
+
+            <!-- 自分の記録タイムライン -->
+            <div id="my-history-list" class="space-y-3">
+                <!-- JSで動的にレンダリング -->
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- ========================================== -->
+    <!-- ボトムナビゲーション（スマホ操作最適化）     -->
+    <!-- ========================================== -->
+    <nav class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-warm-200 px-2 py-2 z-30 shadow-[0_-4px_12px_rgba(0,0,0,0.03)]">
+        <div class="max-w-2xl mx-auto flex items-center justify-around">
+            <button onclick="switchTab('home')" id="nav-btn-home" class="flex flex-col items-center justify-center w-24 py-1 rounded-2xl text-warm-700 bg-warm-100 font-bold transition">
+                <i data-lucide="users" class="w-5 h-5 mb-0.5"></i>
+                <span class="text-[11px]">みんなの状態</span>
+            </button>
+            <button onclick="switchTab('calendar')" id="nav-btn-calendar" class="flex flex-col items-center justify-center w-24 py-1 rounded-2xl text-warm-500 hover:bg-warm-50 font-medium transition">
+                <i data-lucide="calendar-check" class="w-5 h-5 mb-0.5"></i>
+                <span class="text-[11px]">予定・タスク</span>
+            </button>
+            <button onclick="switchTab('my-history')" id="nav-btn-my-history" class="flex flex-col items-center justify-center w-24 py-1 rounded-2xl text-warm-500 hover:bg-warm-50 font-medium transition">
+                <i data-lucide="book-heart" class="w-5 h-5 mb-0.5"></i>
+                <span class="text-[11px]">自分の記録</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ========================================== -->
+    <!-- モーダル1: 体調・心・重要事項の更新モーダル   -->
+    <!-- ========================================== -->
+    <div id="update-modal" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-warm-50 w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[90vh] overflow-y-auto shadow-2xl border border-warm-200 animate-slide-up">
+            
+            <!-- モーダルヘッダー -->
+            <div class="sticky top-0 bg-warm-50/95 backdrop-blur-md px-5 py-4 border-b border-warm-200 flex items-center justify-between z-10">
+                <div class="flex items-center gap-2">
+                    <span id="modal-user-avatar" class="text-xl">🐰</span>
+                    <h3 class="text-base font-bold text-warm-900"><span id="modal-user-name">自分</span>の今の状態を更新</h3>
+                </div>
+                <button onclick="closeUpdateModal()" class="p-2 rounded-full bg-warm-100 text-warm-700 hover:bg-warm-200">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleStatusSubmit(event)" class="p-5 space-y-6">
+                
+                <!-- 1. 必ず見てほしい重要事項（ピン留めアラート） -->
+                <div class="bg-coral-50 border-2 border-coral-500/40 rounded-2xl p-4 space-y-2.5">
+                    <label class="flex items-center gap-1.5 text-sm font-bold text-coral-600">
+                        <i data-lucide="alert-circle" class="w-4 h-4"></i>
+                        <span>必ず見てほしいこと（最上部に強調表示）</span>
+                    </label>
+                    <p class="text-xs text-coral-600/80">「今は慰めないでほしい」「そっとしておいて」など一番伝えたい配慮事項</p>
+                    
+                    <!-- クイック定型文ピル -->
+                    <div class="flex flex-wrap gap-1.5 pt-1">
+                        <button type="button" onclick="setAlertPreset('今は慰めないでほしいです')" class="text-[11px] bg-white border border-coral-200 text-coral-600 px-2.5 py-1 rounded-full hover:bg-coral-100 transition">+ 今は慰めないでほしい</button>
+                        <button type="button" onclick="setAlertPreset('そっとしておいてください（返信不要）')" class="text-[11px] bg-white border border-coral-200 text-coral-600 px-2.5 py-1 rounded-full hover:bg-coral-100 transition">+ そっとしておいて</button>
+                        <button type="button" onclick="setAlertPreset('連絡はスタンプだけでOKです')" class="text-[11px] bg-white border border-coral-200 text-coral-600 px-2.5 py-1 rounded-full hover:bg-coral-100 transition">+ スタンプだけでOK</button>
+                        <button type="button" onclick="setAlertPreset('少し話を聞いてほしいかも…')" class="text-[11px] bg-white border border-coral-200 text-coral-600 px-2.5 py-1 rounded-full hover:bg-coral-100 transition">+ 話を聞いてほしい</button>
+                        <button type="button" onclick="setAlertPreset('')" class="text-[11px] bg-warm-100 text-warm-600 px-2.5 py-1 rounded-full hover:bg-warm-200 transition">クリア</button>
+                    </div>
+
+                    <input type="text" id="input-pinned-alert" placeholder="空欄にするとアラート枠は非表示になります" class="w-full bg-white px-3.5 py-2.5 rounded-xl border border-coral-200 text-sm font-bold text-coral-900 placeholder:font-normal placeholder:text-coral-300 focus:outline-none focus:border-coral-500">
+                </div>
+
+                <!-- 2. 今の心の状態 -->
+                <div class="space-y-2">
+                    <label class="block text-sm font-bold text-warm-900">今の心の状態</label>
+                    <div class="grid grid-cols-3 gap-2" id="mental-options-grid">
+                        <!-- JSで生成 -->
+                    </div>
+                </div>
+
+                <!-- 3. 今の体調レベル -->
+                <div class="space-y-2">
+                    <label class="block text-sm font-bold text-warm-900">今の体調（エネルギー残量）</label>
+                    <div class="grid grid-cols-5 gap-1.5" id="physical-options-grid">
+                        <!-- JSで生成 -->
+                    </div>
+                </div>
+
+                <!-- 4. 今日のNGリスト -->
+                <div class="space-y-2.5">
+                    <label class="block text-sm font-bold text-warm-900">今日のNG（避けてほしいこと）</label>
+                    <div class="flex flex-wrap gap-2" id="ng-tags-container">
+                        <!-- JSで生成 -->
+                    </div>
+                    <input type="text" id="input-custom-ng" placeholder="その他のNGがあれば自由に入力（例：電話、甘いものの話題）" class="w-full bg-white px-3.5 py-2 rounded-xl border border-warm-200 text-sm focus:outline-none focus:border-warm-500">
+                </div>
+
+                <!-- 5. 自由メモ欄 -->
+                <div class="space-y-2">
+                    <label class="block text-sm font-bold text-warm-900">ひとことメモ・共有したいこと</label>
+                    <textarea id="input-memo" rows="3" placeholder="例：朝から少し頭痛があるので横になってます。夕方には回復すると思います！" class="w-full bg-white px-3.5 py-2.5 rounded-xl border border-warm-200 text-sm focus:outline-none focus:border-warm-500"></textarea>
+                </div>
+
+                <!-- 1時間更新ルールに関する確認表示 -->
+                <div id="hourly-notice-box" class="bg-warm-100 rounded-xl p-3 text-xs text-warm-700 flex items-start gap-2">
+                    <i data-lucide="info" class="w-4 h-4 text-warm-500 shrink-0 mt-0.5"></i>
+                    <div>
+                        <p class="font-bold">1時間ごとのステータス記録について</p>
+                        <p id="hourly-notice-detail">現在の時間帯（<span id="current-hour-slot"></span>）の記録として保存されます。同じ時間帯に再度更新すると上書きされます。</p>
+                    </div>
+                </div>
+
+                <!-- 送信ボタン -->
+                <div class="pt-2 flex gap-3">
+                    <button type="button" onclick="closeUpdateModal()" class="flex-1 py-3 rounded-2xl bg-warm-200 text-warm-800 font-bold text-sm hover:bg-warm-300 transition">
+                        キャンセル
+                    </button>
+                    <button type="submit" class="flex-[2] py-3 rounded-2xl bg-warm-600 hover:bg-warm-700 text-white font-bold text-sm shadow-md transition flex items-center justify-center gap-2">
+                        <i data-lucide="check" class="w-4 h-4"></i>
+                        <span>この内容で共有する</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- モーダル2: 招待制・メンバー管理モーダル        -->
+    <!-- ========================================== -->
+    <div id="member-modal" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-warm-50 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[90vh] overflow-y-auto shadow-2xl border border-warm-200 space-y-5">
+            <div class="flex items-center justify-between border-b border-warm-200 pb-3">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-xl bg-warm-200 text-warm-800 flex items-center justify-center">
+                        <i data-lucide="shield-check" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-warm-900">完全招待制ルーム管理</h3>
+                        <p class="text-[11px] text-warm-500">招待コードを知っている人だけが参加できます</p>
+                    </div>
+                </div>
+                <button onclick="closeMemberModal()" class="p-1.5 rounded-full bg-warm-100 text-warm-700 hover:bg-warm-200">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- 1. 招待コード・リンク発行エリア -->
+            <div class="bg-white p-4 rounded-2xl border-2 border-warm-300 space-y-3 shadow-2xs">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-warm-800 flex items-center gap-1">
+                        <i data-lucide="ticket" class="w-4 h-4 text-warm-500"></i>
+                        <span>このルームの招待コード</span>
+                    </span>
+                    <button type="button" onclick="regenerateInviteCode()" class="text-[11px] text-warm-500 hover:text-coral-600 flex items-center gap-1 transition" title="古い招待コードを無効化して新しくします">
+                        <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+                        <span>コード再発行</span>
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <div id="invite-code-display" class="flex-1 bg-warm-100 border border-warm-200 rounded-xl px-3.5 py-2.5 text-center font-mono text-lg font-bold tracking-widest text-warm-900 select-all">
+                        CARE-0000
+                    </div>
+                    <button type="button" onclick="copyInviteCode()" class="bg-warm-600 hover:bg-warm-700 active:scale-95 text-white text-xs font-bold px-3.5 py-3 rounded-xl shadow-sm transition flex items-center gap-1 shrink-0">
+                        <i data-lucide="copy" class="w-4 h-4"></i>
+                        <span>コピー</span>
+                    </button>
+                </div>
+
+                <button type="button" onclick="copyInviteMessage()" class="w-full py-2 rounded-xl bg-warm-50 hover:bg-warm-100 border border-warm-200 text-warm-800 text-xs font-bold transition flex items-center justify-center gap-1.5">
+                    <i data-lucide="share-2" class="w-3.5 h-3.5 text-warm-600"></i>
+                    <span>招待メッセージ＆リンクをコピーして送る</span>
+                </button>
+            </div>
+
+            <!-- 2. 現在の参加メンバー一覧 -->
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-warm-800">参加中のメンバー (<span id="member-count-label">1</span>人)</span>
+                    <span class="text-[10px] text-warm-500">3人以上何人でも参加可能</span>
+                </div>
+                <div class="space-y-2 max-h-44 overflow-y-auto pr-1" id="manage-members-list">
+                    <!-- JSで生成 -->
+                </div>
+            </div>
+
+            <!-- 3. 招待コードを使ってメンバー参加（テスト・代理登録用） -->
+            <form onsubmit="handleJoinWithInviteCode(event)" class="bg-sage-50/80 p-4 rounded-2xl border border-sage-200 space-y-3">
+                <div>
+                    <p class="text-xs font-bold text-sage-800 flex items-center gap-1">
+                        <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                        <span>招待コードでメンバーを追加・参加テスト</span>
+                    </p>
+                    <p class="text-[11px] text-sage-700/80 mt-0.5">招待コードを入力すると新しいメンバーとして参加できます。</p>
+                </div>
+
+                <div class="space-y-2">
+                    <input type="text" id="join-invite-code-input" required placeholder="招待コードを入力（例: CARE-XXXX）" class="w-full bg-white border border-sage-200 rounded-xl px-3 py-2 text-xs font-mono uppercase focus:outline-none focus:border-sage-500">
+                    
+                    <div class="flex gap-2">
+                        <select id="new-member-avatar" class="bg-white border border-sage-200 rounded-xl px-2.5 py-2 text-xl focus:outline-none">
+                            <option value="🐱">🐱</option>
+                            <option value="🐶">🐶</option>
+                            <option value="🐻">🐻</option>
+                            <option value="🦊">🦊</option>
+                            <option value="🐼">🐼</option>
+                            <option value="🐨">🐨</option>
+                            <option value="🐥">🐥</option>
+                            <option value="🌿">🌿</option>
+                            <option value="☀️">☀️</option>
+                            <option value="🌙">🌙</option>
+                        </select>
+                        <input type="text" id="new-member-name" required placeholder="参加する人の名前・ニックネーム" class="flex-1 bg-white border border-sage-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-sage-500">
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-sage-600 hover:bg-sage-700 text-white font-bold text-xs shadow-sm transition flex items-center justify-center gap-1.5">
+                    <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
+                    <span>招待コード認証して参加する</span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- モーダル3: 名前・アイコン変更専用モーダル     -->
+    <!-- ========================================== -->
+    <div id="profile-modal" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-warm-50 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-warm-200 space-y-5">
+            <div class="flex items-center justify-between border-b border-warm-200 pb-3">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-xl bg-warm-200 text-warm-800 flex items-center justify-center">
+                        <i data-lucide="user-pen" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-warm-900">名前・アイコンの変更</h3>
+                        <p class="text-[11px] text-warm-500">アプリ全体の表示名とアイコンにすぐ反映されます</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeProfileModal()" class="p-1.5 rounded-full bg-warm-100 text-warm-700 hover:bg-warm-200">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleProfileSubmit(event)" class="space-y-4">
+                <input type="hidden" id="profile-target-member-id">
+
+                <!-- アイコン選択グリッド -->
+                <div class="space-y-2">
+                    <label class="block text-xs font-bold text-warm-800">アイコンを選ぶ</label>
+                    <div id="profile-avatar-grid" class="grid grid-cols-6 gap-2">
+                        <!-- JSで生成 -->
+                    </div>
+                </div>
+
+                <!-- 名前入力欄 -->
+                <div class="space-y-1.5">
+                    <label for="profile-name-input" class="block text-xs font-bold text-warm-800">表示名・ニックネーム</label>
+                    <input type="text" id="profile-name-input" required maxlength="16" placeholder="例：ゆう、ママ、自分 など" class="w-full bg-white px-3.5 py-2.5 rounded-xl border border-warm-300 text-sm font-bold text-warm-900 focus:outline-none focus:border-warm-600">
+                    <p class="text-[10px] text-warm-500">※16文字まで入力できます</p>
+                </div>
+
+                <div class="pt-1 flex gap-2.5">
+                    <button type="button" onclick="closeProfileModal()" class="flex-1 py-2.5 rounded-xl bg-warm-200 text-warm-800 font-bold text-xs hover:bg-warm-300 transition">
+                        キャンセル
+                    </button>
+                    <button type="submit" class="flex-[2] py-2.5 rounded-xl bg-warm-600 hover:bg-warm-700 text-white font-bold text-xs shadow-sm transition flex items-center justify-center gap-1.5">
+                        <i data-lucide="check" class="w-4 h-4"></i>
+                        <span>この内容で保存する</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- Firebase & アプリケーションロジック           -->
+    <!-- ========================================== -->
+    <script>
+        // 先行スタブ定義（モジュール読み込み完了前のタップによるReferenceError防止）
+        window.openUpdateModal = window.openUpdateModal || function() {};
+        window.closeUpdateModal = window.closeUpdateModal || function() {};
+        window.openMemberModal = window.openMemberModal || function() {};
+        window.closeMemberModal = window.closeMemberModal || function() {};
+        window.openProfileModal = window.openProfileModal || function() {};
+        window.closeProfileModal = window.closeProfileModal || function() {};
+        window.switchTab = window.switchTab || function() {};
+    </script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ==========================================
+        // 1. マスターデータ定義（心の状態・体調・NG項目）
+        // ==========================================
+        const MENTAL_STATES = [
+            { id: 'calm', label: '穏やか・安定', emoji: '🌿', color: 'bg-sage-100 text-sage-600 border-sage-200' },
+            { id: 'happy', label: '元気・前向き', emoji: '☀️', color: 'bg-amber-100 text-amber-700 border-amber-200' },
+            { id: 'tired', label: '少し疲れ気味', emoji: '☁️', color: 'bg-slate-100 text-slate-600 border-slate-200' },
+            { id: 'anxious', label: '不安・ソワソワ', emoji: '🌀', color: 'bg-purple-100 text-purple-700 border-purple-200' },
+            { id: 'down', label: '落ち込み・しんどい', emoji: '🌧️', color: 'bg-blue-100 text-blue-700 border-blue-200' },
+            { id: 'empty', label: '無気力・省エネ', emoji: '🪫', color: 'bg-warm-200 text-warm-800 border-warm-300' }
+        ];
+
+        const PHYSICAL_LEVELS = [
+            { level: 1, label: '限界', emoji: '🛌', desc: '動けない' },
+            { level: 2, label: '不調', emoji: '🥀', desc: 'つらい' },
+            { level: 3, label: '普通', emoji: '🍵', desc: 'ぼちぼち' },
+            { level: 4, label: '良好', emoji: '🌱', desc: '動ける' },
+            { level: 5, label: '快調', emoji: '✨', desc: '元気！' }
+        ];
+
+        const NG_PRESETS = [
+            '慰め・励まし',
+            'アドバイス・正論',
+            '長文の返信',
+            '電話・通話',
+            '大きな音・刺激',
+            '質問攻め',
+            '急な予定変更'
+        ];
+
+        const AVATAR_OPTIONS = ['🐰', '🐱', '🐶', '🐻', '🦊', '🐼', '🐨', '🐥', '🐸', '🐧', '🌿', '☀️', '🌙', '⭐', '🍀', '🌸', '🫧', '🧸'];
+
+        // ==========================================
+        // ユーティリティ関数（日付・文字列整形）
+        // ==========================================
+        function formatDateYMD(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function formatHourSlot(dateObj) {
+            const h = dateObj.getHours();
+            return `${String(h).padStart(2, '0')}:00〜${String((h + 1) % 24).padStart(2, '0')}:00`;
+        }
+
+        function generateRandomInviteCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 6; i++) {
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return `CARE-${code}`;
+        }
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // ==========================================
+        // 2. グローバル変数・状態管理
+        // ==========================================
+        let db = null;
+        let auth = null;
+        let currentUserAuth = null;
+        let isFirebaseReady = false;
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'yuruyaka-care-note';
+        const LOCAL_STORAGE_KEY = `yuruyaka_care_state_${appId}`;
+
+        let state = {
+            activeUserId: 'member-me',
+            selectedFilterMemberId: 'all',
+            currentTab: 'home',
+            myHistoryFilter: 'all',
+            calendarYear: new Date().getFullYear(),
+            calendarMonth: new Date().getMonth(),
+            selectedDateStr: formatDateYMD(new Date()),
+            inviteCode: generateRandomInviteCode(),
+            members: [],
+            statusLogs: [],
+            tasks: [],
+            modalMentalId: 'calm',
+            modalPhysicalLevel: 3,
+            modalSelectedNgs: [],
+            profileModalAvatar: '🐰'
+        };
+
+        // ==========================================
+        // 3. 初期データ生成（最初は自分1人だけ）
+        // ==========================================
+        function getDefaultSeedData() {
+            const now = new Date();
+            const todayStr = formatDateYMD(now);
+            const currentHour = now.getHours();
+
+            const defaultMembers = [
+                { id: 'member-me', name: '自分', avatar: '🐰', role: 'owner', joinedAt: now.getTime() }
+            ];
+
+            const defaultLogs = [
+                {
+                    id: `log-me-${todayStr}-${currentHour}`,
+                    memberId: 'member-me',
+                    dateStr: todayStr,
+                    hour: currentHour,
+                    timestamp: now.getTime(),
+                    mentalId: 'calm',
+                    physicalLevel: 3,
+                    pinnedAlert: '',
+                    ngList: [],
+                    memo: 'ルームを作成しました！自分のペースで体調や気持ちを記録できます。'
+                }
+            ];
+
+            const defaultTasks = [
+                {
+                    id: 'task-seed-1',
+                    memberId: 'member-me',
+                    title: '水分をとってひと息つく',
+                    dateStr: todayStr,
+                    timeStr: '',
+                    scope: 'private',
+                    completed: false,
+                    createdAt: now.getTime()
+                }
+            ];
+
+            return { members: defaultMembers, statusLogs: defaultLogs, tasks: defaultTasks };
+        }
+
+        // ==========================================
+        // 4. データ永続化（Firebase + LocalStorageフォールバック）
+        // ==========================================
+        function saveToLocalStorage() {
+            try {
+                const payload = {
+                    activeUserId: state.activeUserId,
+                    inviteCode: state.inviteCode,
+                    members: state.members,
+                    statusLogs: state.statusLogs,
+                    tasks: state.tasks
+                };
+                localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(payload));
+            } catch (e) {
+                console.warn('LocalStorage保存スキップ:', e);
+            }
+        }
+
+        function loadFromLocalStorage() {
+            try {
+                const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed.inviteCode) state.inviteCode = parsed.inviteCode;
+                    if (Array.isArray(parsed.members) && parsed.members.length > 0) {
+                        state.members = parsed.members;
+                        state.statusLogs = parsed.statusLogs || [];
+                        state.tasks = parsed.tasks || [];
+                        if (parsed.activeUserId && state.members.some(m => m.id === parsed.activeUserId)) {
+                            state.activeUserId = parsed.activeUserId;
+                        } else {
+                            state.activeUserId = state.members[0].id;
+                        }
+                        return true;
+                    }
+                }
+            } catch (e) {
+                console.warn('LocalStorage読込スキップ:', e);
+            }
+            return false;
+        }
+
+        function updateSyncIndicator(status, text) {
+            const dot = document.getElementById('sync-indicator');
+            const label = document.getElementById('sync-text');
+            if (!dot || !label) return;
+            dot.className = 'w-2 h-2 rounded-full inline-block ' + (
+                status === 'online' ? 'bg-sage-500' :
+                status === 'local' ? 'bg-warm-500' : 'bg-amber-400'
+            );
+            label.textContent = text;
+        }
+
+        async function initDataLayer() {
+            const hasLocal = loadFromLocalStorage();
+            if (!hasLocal) {
+                const seed = getDefaultSeedData();
+                state.members = seed.members;
+                state.statusLogs = seed.statusLogs;
+                state.tasks = seed.tasks;
+                saveToLocalStorage();
+            }
+            renderAll();
+
+            try {
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+
+                    onAuthStateChanged(auth, (user) => {
+                        if (user) {
+                            currentUserAuth = user;
+                            isFirebaseReady = true;
+                            updateSyncIndicator('online', 'リアルタイム共有中');
+                            setupFirestoreListeners();
+                        }
+                    });
+                } else {
+                    updateSyncIndicator('local', '端末内保存モード（完全招待制）');
+                }
+            } catch (err) {
+                console.warn('Firebase初期化フォールバック:', err);
+                updateSyncIndicator('local', '端末内保存モード（完全招待制）');
+            }
+        }
+
+        function setupFirestoreListeners() {
+            if (!db || !currentUserAuth) return;
+
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'roomConfig', 'main');
+            onSnapshot(roomRef, (snap) => {
+                if (snap.exists() && snap.data().inviteCode) {
+                    state.inviteCode = snap.data().inviteCode;
+                    saveToLocalStorage();
+                    const codeEl = document.getElementById('invite-code-display');
+                    if (codeEl) codeEl.textContent = state.inviteCode;
+                } else {
+                    setDoc(roomRef, { inviteCode: state.inviteCode }, { merge: true }).catch(() => {});
+                }
+            }, () => {});
+
+            const membersCol = collection(db, 'artifacts', appId, 'public', 'data', 'members');
+            onSnapshot(membersCol, (snap) => {
+                if (!snap.empty) {
+                    const list = [];
+                    snap.forEach(d => list.push(d.data()));
+                    list.sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+                    state.members = list;
+                    if (!state.members.some(m => m.id === state.activeUserId)) {
+                        state.activeUserId = state.members[0].id;
+                    }
+                    saveToLocalStorage();
+                    renderAll();
+                } else {
+                    state.members.forEach(m => {
+                        setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'members', m.id), m).catch(() => {});
+                    });
+                }
+            }, () => {});
+
+            const logsCol = collection(db, 'artifacts', appId, 'public', 'data', 'statusLogs');
+            onSnapshot(logsCol, (snap) => {
+                if (!snap.empty) {
+                    const list = [];
+                    snap.forEach(d => list.push(d.data()));
+                    state.statusLogs = list;
+                    saveToLocalStorage();
+                    renderAll();
+                } else {
+                    state.statusLogs.forEach(l => {
+                        setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'statusLogs', l.id), l).catch(() => {});
+                    });
+                }
+            }, () => {});
+
+            const tasksCol = collection(db, 'artifacts', appId, 'public', 'data', 'tasks');
+            onSnapshot(tasksCol, (snap) => {
+                if (!snap.empty) {
+                    const list = [];
+                    snap.forEach(d => list.push(d.data()));
+                    state.tasks = list;
+                    saveToLocalStorage();
+                    renderAll();
+                } else {
+                    state.tasks.forEach(t => {
+                        setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tasks', t.id), t).catch(() => {});
+                    });
+                }
+            }, () => {});
+        }
+
+        async function saveStatusLogData(logObj) {
+            const idx = state.statusLogs.findIndex(l => l.id === logObj.id);
+            if (idx >= 0) {
+                state.statusLogs[idx] = logObj;
+            } else {
+                state.statusLogs.push(logObj);
+            }
+            saveToLocalStorage();
+            renderAll();
+
+            if (isFirebaseReady && db) {
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'statusLogs', logObj.id), logObj);
+                } catch (e) {
+                    console.warn('Firestoreログ保存エラー:', e);
+                }
+            }
+        }
+
+        async function saveMemberData(memberObj) {
+            const idx = state.members.findIndex(m => m.id === memberObj.id);
+            if (idx >= 0) {
+                state.members[idx] = memberObj;
+            } else {
+                state.members.push(memberObj);
+            }
+            saveToLocalStorage();
+            renderAll();
+
+            if (isFirebaseReady && db) {
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'members', memberObj.id), memberObj);
+                } catch (e) {
+                    console.warn('Firestoreメンバー保存エラー:', e);
+                }
+            }
+        }
+
+        async function removeMemberData(memberId) {
+            state.members = state.members.filter(m => m.id !== memberId);
+            if (state.activeUserId === memberId) {
+                state.activeUserId = state.members[0]?.id || 'member-me';
+            }
+            if (state.selectedFilterMemberId === memberId) {
+                state.selectedFilterMemberId = 'all';
+            }
+            saveToLocalStorage();
+            renderAll();
+
+            if (isFirebaseReady && db) {
+                try {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'members', memberId));
+                } catch (e) {
+                    console.warn('Firestoreメンバー削除エラー:', e);
+                }
+            }
+        }
+
+        async function saveTaskData(taskObj) {
+            const idx = state.tasks.findIndex(t => t.id === taskObj.id);
+            if (idx >= 0) {
+                state.tasks[idx] = taskObj;
+            } else {
+                state.tasks.push(taskObj);
+            }
+            saveToLocalStorage();
+            renderAll();
+
+            if (isFirebaseReady && db) {
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tasks', taskObj.id), taskObj);
+                } catch (e) {
+                    console.warn('Firestoreタスク保存エラー:', e);
+                }
+            }
+        }
+
+        async function deleteTaskData(taskId) {
+            state.tasks = state.tasks.filter(t => t.id !== taskId);
+            saveToLocalStorage();
+            renderAll();
+
+            if (isFirebaseReady && db) {
+                try {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tasks', taskId));
+                } catch (e) {
+                    console.warn('Firestoreタスク削除エラー:', e);
+                }
+            }
+        }
+
+        // ==========================================
+        // 5. ヘルパー取得関数
+        // ==========================================
+        function getActiveMember() {
+            return state.members.find(m => m.id === state.activeUserId) || state.members[0];
+        }
+
+        function getLatestLogForMember(memberId) {
+            const logs = state.statusLogs
+                .filter(l => l.memberId === memberId)
+                .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+            return logs[0] || null;
+        }
+
+        function getTodayHourlyLogsForMember(memberId) {
+            const todayStr = formatDateYMD(new Date());
+            return state.statusLogs
+                .filter(l => l.memberId === memberId && l.dateStr === todayStr)
+                .sort((a, b) => a.hour - b.hour);
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const bgClass = type === 'error' ? 'bg-coral-600 text-white' :
+                            type === 'success' ? 'bg-sage-600 text-white' : 'bg-warm-800 text-white';
+            toast.className = `${bgClass} px-4 py-3 rounded-2xl shadow-lg text-xs font-bold flex items-center justify-between gap-2 transition-all duration-300 opacity-0 translate-y-[-8px]`;
+            toast.innerHTML = `<span>${escapeHTML(message)}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('opacity-0', 'translate-y-[-8px]');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-[-8px]');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // ==========================================
+        // 6. UIレンダリング関数群
+        // ==========================================
+        function renderAll() {
+            renderHeaderUserSelect();
+            renderHomeTab();
+            renderCalendarTab();
+            renderMyHistoryTab();
+            if (typeof lucide !== 'undefined') {
+                lucide.createIcons();
+            }
+        }
+
+        function renderHeaderUserSelect() {
+            const select = document.getElementById('active-user-select');
+            if (!select) return;
+            select.innerHTML = state.members.map(m =>
+                `<option value="${m.id}" ${m.id === state.activeUserId ? 'selected' : ''}>${m.avatar} ${escapeHTML(m.name)}</option>`
+            ).join('');
+
+            const activeMember = getActiveMember();
+            if (activeMember) {
+                const avatarEl = document.getElementById('current-user-avatar');
+                const nameEl = document.getElementById('current-user-name-label');
+                const cooldownEl = document.getElementById('hourly-cooldown-text');
+                if (avatarEl) avatarEl.textContent = activeMember.avatar;
+                if (nameEl) nameEl.textContent = activeMember.name;
+                if (cooldownEl) {
+                    const nowSlot = formatHourSlot(new Date());
+                    cooldownEl.innerHTML = `<i data-lucide="clock" class="w-3 h-3"></i> 現在の枠（${nowSlot}）の記録ができます`;
+                }
+            }
+        }
+
+        function renderHomeTab() {
+            // 1. 全員の「必ず見てほしい重要事項」まとめバナー
+            const alertsContainer = document.getElementById('global-alerts-section');
+            if (alertsContainer) {
+                const activeAlerts = [];
+                state.members.forEach(m => {
+                    const latest = getLatestLogForMember(m.id);
+                    if (latest && latest.pinnedAlert && latest.pinnedAlert.trim() !== '') {
+                        activeAlerts.push({ member: m, alertText: latest.pinnedAlert, timestamp: latest.timestamp });
+                    }
+                });
+
+                if (activeAlerts.length > 0) {
+                    alertsContainer.innerHTML = `
+                        <div class="bg-coral-50 border-2 border-coral-500/50 rounded-3xl p-4 shadow-sm space-y-2.5">
+                            <div class="flex items-center gap-1.5 text-coral-600 font-bold text-xs">
+                                <i data-lucide="bell-ring" class="w-4 h-4 animate-pulse"></i>
+                                <span>必ず見てほしい重要事項（配慮のお願い）</span>
+                            </div>
+                            <div class="space-y-2">
+                                ${activeAlerts.map(item => `
+                                    <div class="bg-white rounded-2xl px-3.5 py-2.5 border border-coral-200 flex items-start gap-2.5 shadow-2xs">
+                                        <span class="text-xl shrink-0">${item.member.avatar}</span>
+                                        <div class="flex-1 min-w-0">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <span class="text-xs font-bold text-coral-600">${escapeHTML(item.member.name)} より</span>
+                                                <span class="text-[10px] text-warm-400">${new Date(item.timestamp).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}</span>
+                                            </div>
+                                            <p class="text-sm font-bold text-coral-900 mt-0.5 break-words">${escapeHTML(item.alertText)}</p>
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    alertsContainer.innerHTML = '';
+                }
+            }
+
+            // 2. メンバーフィルターバー
+            const filterBar = document.getElementById('member-filter-bar');
+            if (filterBar) {
+                const isSolo = state.members.length === 1;
+                let pillsHtml = `
+                    <button onclick="setMemberFilter('all')" class="px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition ${state.selectedFilterMemberId === 'all' ? 'bg-warm-700 text-white shadow-xs' : 'bg-white text-warm-700 border border-warm-200 hover:bg-warm-100'}">
+                        全員 (${state.members.length}人)
+                    </button>
+                `;
+                state.members.forEach(m => {
+                    const selected = state.selectedFilterMemberId === m.id;
+                    pillsHtml += `
+                        <button onclick="setMemberFilter('${m.id}')" class="px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 flex items-center gap-1 transition ${selected ? 'bg-warm-700 text-white shadow-xs' : 'bg-white text-warm-700 border border-warm-200 hover:bg-warm-100'}">
+                            <span>${m.avatar}</span>
+                            <span>${escapeHTML(m.name)}</span>
+                        </button>
+                    `;
+                });
+                if (isSolo) {
+                    pillsHtml += `
+                        <button onclick="openMemberModal()" class="px-3 py-1.5 rounded-full text-xs font-bold shrink-0 bg-sage-100 text-sage-700 border border-sage-200 hover:bg-sage-200 transition flex items-center gap-1">
+                            <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                            <span>+ 招待する</span>
+                        </button>
+                    `;
+                }
+                filterBar.innerHTML = pillsHtml;
+            }
+
+            // 3. メンバー別ステータスカード一覧
+            const cardsContainer = document.getElementById('members-cards-container');
+            if (cardsContainer) {
+                const targetMembers = state.selectedFilterMemberId === 'all'
+                    ? state.members
+                    : state.members.filter(m => m.id === state.selectedFilterMemberId);
+
+                cardsContainer.innerHTML = targetMembers.map(m => {
+                    const latest = getLatestLogForMember(m.id);
+                    const hourlyLogs = getTodayHourlyLogsForMember(m.id);
+                    const mental = MENTAL_STATES.find(ms => ms.id === (latest?.mentalId || 'calm')) || MENTAL_STATES[0];
+                    const physical = PHYSICAL_LEVELS.find(pl => pl.level === (latest?.physicalLevel || 3)) || PHYSICAL_LEVELS[2];
+                    const isMe = m.id === state.activeUserId;
+
+                    const timeLabel = latest
+                        ? `${latest.dateStr === formatDateYMD(new Date()) ? '今日' : latest.dateStr} ${String(latest.hour).padStart(2, '0')}:00台更新`
+                        : 'まだ記録がありません';
+
+                    return `
+                        <article class="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border ${isMe ? 'border-warm-400 ring-2 ring-warm-200/60' : 'border-warm-200'} space-y-3.5">
+                            <!-- カード上部：ユーザー名＆更新時刻 -->
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <div class="w-11 h-11 rounded-2xl bg-warm-100 flex items-center justify-center text-2xl shrink-0">
+                                        ${m.avatar}
+                                    </div>
+                                    <div class="min-w-0">
+                                        <div class="flex items-center gap-1.5">
+                                            <h3 class="text-base font-bold text-warm-900 truncate">${escapeHTML(m.name)}</h3>
+                                            ${isMe ? '<span class="text-[10px] bg-warm-200 text-warm-800 px-2 py-0.5 rounded-full font-bold shrink-0">あなた</span>' : ''}
+                                        </div>
+                                        <p class="text-[11px] text-warm-500">${timeLabel}</p>
+                                    </div>
+                                </div>
+                                ${isMe ? `
+                                    <div class="flex items-center gap-1.5 shrink-0">
+                                        <button onclick="openProfileModal('${m.id}')" class="text-xs font-bold text-warm-600 bg-warm-50 hover:bg-warm-100 border border-warm-200 px-2.5 py-1.5 rounded-xl transition flex items-center gap-1" title="名前・アイコン変更">
+                                            <i data-lucide="user-pen" class="w-3.5 h-3.5"></i>
+                                            <span>名前変更</span>
+                                        </button>
+                                        <button onclick="openUpdateModal()" class="text-xs font-bold text-warm-700 bg-warm-100 hover:bg-warm-200 px-3 py-1.5 rounded-xl transition">
+                                            状態更新
+                                        </button>
+                                    </div>
+                                ` : ''}
+                            </div>
+
+                            <!-- ピン留め重要事項（個別カード内強調） -->
+                            ${latest && latest.pinnedAlert ? `
+                                <div class="bg-coral-50 border border-coral-300 rounded-2xl px-3.5 py-2.5 flex items-start gap-2">
+                                    <i data-lucide="alert-triangle" class="w-4 h-4 text-coral-600 shrink-0 mt-0.5"></i>
+                                    <div>
+                                        <span class="text-[10px] font-bold text-coral-600 block">必ず見てほしいこと</span>
+                                        <p class="text-sm font-bold text-coral-900">${escapeHTML(latest.pinnedAlert)}</p>
+                                    </div>
+                                </div>
+                            ` : ''}
+
+                            <!-- 心の状態 ＆ 体調レベル -->
+                            <div class="grid grid-cols-2 gap-2.5">
+                                <div class="rounded-2xl p-3 border ${mental.color} flex items-center gap-2.5">
+                                    <span class="text-2xl">${mental.emoji}</span>
+                                    <div>
+                                        <span class="text-[10px] opacity-80 block font-bold">心の状態</span>
+                                        <span class="text-xs sm:text-sm font-bold">${mental.label}</span>
+                                    </div>
+                                </div>
+                                <div class="rounded-2xl p-3 border border-warm-200 bg-warm-50 flex items-center gap-2.5">
+                                    <span class="text-2xl">${physical.emoji}</span>
+                                    <div>
+                                        <span class="text-[10px] text-warm-500 block font-bold">体調 (Lv.${physical.level}/5)</span>
+                                        <span class="text-xs sm:text-sm font-bold text-warm-900">${physical.label}・${physical.desc}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 今日のNGリスト -->
+                            ${latest && latest.ngList && latest.ngList.length > 0 ? `
+                                <div class="space-y-1.5">
+                                    <span class="text-[11px] font-bold text-warm-600 flex items-center gap-1">
+                                        <i data-lucide="shield-ban" class="w-3.5 h-3.5 text-coral-500"></i>
+                                        <span>今日のNG（避けてほしいこと）</span>
+                                    </span>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        ${latest.ngList.map(ng => `
+                                            <span class="text-xs font-bold bg-coral-100/80 text-coral-700 border border-coral-200 px-2.5 py-1 rounded-xl">
+                                                ✕ ${escapeHTML(ng)}
+                                            </span>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                            ` : ''}
+
+                            <!-- ひとことメモ -->
+                            ${latest && latest.memo ? `
+                                <div class="bg-warm-50 rounded-2xl p-3 border border-warm-100 text-xs sm:text-sm text-warm-800 leading-relaxed">
+                                    ${escapeHTML(latest.memo)}
+                                </div>
+                            ` : ''}
+
+                            <!-- 今日の1時間ごとの推移タイムライン -->
+                            <div class="pt-2 border-t border-warm-100">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="text-[11px] font-bold text-warm-500">今日の1時間ごとの推移</span>
+                                    <span class="text-[10px] text-warm-400">${hourlyLogs.length}件の記録</span>
+                                </div>
+                                ${hourlyLogs.length > 0 ? `
+                                    <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                                        ${hourlyLogs.map(hl => {
+                                            const hm = MENTAL_STATES.find(x => x.id === hl.mentalId) || MENTAL_STATES[0];
+                                            return `
+                                                <div class="shrink-0 bg-warm-50 border border-warm-200 rounded-xl px-2.5 py-1.5 text-center min-w-[54px]">
+                                                    <span class="text-[10px] font-bold text-warm-500 block">${String(hl.hour).padStart(2, '0')}時</span>
+                                                    <span class="text-base block my-0.5">${hm.emoji}</span>
+                                                    <span class="text-[9px] text-warm-600 font-bold">体${hl.physicalLevel}</span>
+                                                </div>
+                                            `;
+                                        }).join('')}
+                                    </div>
+                                ` : `<p class="text-[11px] text-warm-400">今日の時間別記録はまだありません</p>`}
+                            </div>
+                        </article>
+                    `;
+                }).join('');
+            }
+        }
+
+        function renderCalendarTab() {
+            const titleEl = document.getElementById('calendar-month-title');
+            const gridEl = document.getElementById('calendar-grid');
+            if (!titleEl || !gridEl) return;
+
+            const year = state.calendarYear;
+            const month = state.calendarMonth;
+            titleEl.textContent = `${year}年 ${month + 1}月`;
+
+            const firstDay = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const todayStr = formatDateYMD(new Date());
+
+            let cellsHtml = '';
+            for (let i = 0; i < firstDay; i++) {
+                cellsHtml += `<div class="h-11"></div>`;
+            }
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                const isSelected = dateStr === state.selectedDateStr;
+                const isToday = dateStr === todayStr;
+                const hasLogs = state.statusLogs.some(l => l.dateStr === dateStr);
+                const hasTasks = state.tasks.some(t => t.dateStr === dateStr);
+
+                cellsHtml += `
+                    <button onclick="selectCalendarDate('${dateStr}')" class="h-11 rounded-2xl flex flex-col items-center justify-center relative transition ${
+                        isSelected ? 'bg-warm-600 text-white font-bold shadow-xs' :
+                        isToday ? 'bg-warm-100 text-warm-900 font-bold border border-warm-300' :
+                        'hover:bg-warm-50 text-warm-800'
+                    }">
+                        <span class="text-xs">${day}</span>
+                        <div class="flex gap-0.5 mt-0.5">
+                            ${hasLogs ? `<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : 'bg-warm-500'}"></span>` : ''}
+                            ${hasTasks ? `<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-amber-200' : 'bg-sage-500'}"></span>` : ''}
+                        </div>
+                    </button>
+                `;
+            }
+            gridEl.innerHTML = cellsHtml;
+
+            // 選択日のログ＆予定表示
+            const dateLabel = document.getElementById('selected-date-label');
+            const logsContainer = document.getElementById('selected-date-logs');
+            if (dateLabel) {
+                dateLabel.innerHTML = `<i data-lucide="calendar-days" class="w-4 h-4 text-warm-500"></i><span>${state.selectedDateStr} の記録・予定</span>`;
+            }
+
+            const taskDateInput = document.getElementById('new-task-date');
+            if (taskDateInput && !taskDateInput.value) {
+                taskDateInput.value = state.selectedDateStr;
+            }
+
+            if (logsContainer) {
+                const dayLogs = state.statusLogs
+                    .filter(l => l.dateStr === state.selectedDateStr)
+                    .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+                const dayTasks = state.tasks.filter(t => t.dateStr === state.selectedDateStr);
+
+                if (dayLogs.length === 0 && dayTasks.length === 0) {
+                    logsContainer.innerHTML = `<p class="text-xs text-warm-400 py-2 text-center">この日の記録や予定はまだありません</p>`;
+                } else {
+                    let html = '';
+                    dayTasks.forEach(t => {
+                        const creator = state.members.find(m => m.id === t.memberId);
+                        html += `
+                            <div class="bg-sage-50 border border-sage-200 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
+                                <div class="flex items-center gap-2">
+                                    <span class="font-bold text-sage-700">[予定/タスク]</span>
+                                    <span class="${t.completed ? 'line-through text-warm-400' : 'text-warm-900 font-medium'}">${escapeHTML(t.title)}</span>
+                                </div>
+                                <span class="text-[10px] text-warm-500">${t.timeStr || ''} ${creator ? creator.avatar : ''}</span>
+                            </div>
+                        `;
+                    });
+                    dayLogs.forEach(l => {
+                        const member = state.members.find(m => m.id === l.memberId);
+                        const mental = MENTAL_STATES.find(x => x.id === l.mentalId) || MENTAL_STATES[0];
+                        html += `
+                            <div class="bg-warm-50 border border-warm-200 rounded-xl p-2.5 text-xs space-y-1">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-warm-900">${member ? member.avatar + ' ' + escapeHTML(member.name) : 'メンバー'}</span>
+                                    <span class="text-[10px] text-warm-500">${String(l.hour).padStart(2, '0')}:00台 / ${mental.emoji} ${mental.label} / 体調Lv.${l.physicalLevel}</span>
+                                </div>
+                                ${l.memo ? `<p class="text-warm-700">${escapeHTML(l.memo)}</p>` : ''}
+                            </div>
+                        `;
+                    });
+                    logsContainer.innerHTML = html;
+                }
+            }
+
+            // タスク一覧
+            const tasksContainer = document.getElementById('tasks-list-container');
+            if (tasksContainer) {
+                const visibleTasks = state.tasks
+                    .filter(t => t.scope === 'shared' || t.memberId === state.activeUserId)
+                    .sort((a, b) => (a.completed === b.completed ? (b.createdAt || 0) - (a.createdAt || 0) : a.completed ? 1 : -1));
+
+                if (visibleTasks.length === 0) {
+                    tasksContainer.innerHTML = `<p class="text-xs text-warm-400 text-center py-3">登録されているリマインダー・タスクはありません</p>`;
+                } else {
+                    tasksContainer.innerHTML = visibleTasks.map(t => {
+                        const creator = state.members.find(m => m.id === t.memberId);
+                        return `
+                            <div class="flex items-center justify-between gap-2 p-3 rounded-2xl border ${t.completed ? 'bg-warm-50/60 border-warm-100' : 'bg-white border-warm-200 shadow-2xs'}">
+                                <button onclick="toggleTaskComplete('${t.id}')" class="flex items-center gap-2.5 text-left flex-1 min-w-0">
+                                    <div class="w-5 h-5 rounded-lg border-2 flex items-center justify-center shrink-0 ${t.completed ? 'bg-sage-500 border-sage-500 text-white' : 'border-warm-300'}">
+                                        ${t.completed ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
+                                    </div>
+                                    <div class="min-w-0">
+                                        <p class="text-xs sm:text-sm font-bold truncate ${t.completed ? 'line-through text-warm-400' : 'text-warm-900'}">${escapeHTML(t.title)}</p>
+                                        <div class="flex items-center gap-2 text-[10px] text-warm-500 mt-0.5">
+                                            <span>${t.dateStr || ''} ${t.timeStr || ''}</span>
+                                            <span class="px-1.5 py-0.2 rounded ${t.scope === 'shared' ? 'bg-sage-100 text-sage-700' : 'bg-warm-100 text-warm-700'}">
+                                                ${t.scope === 'shared' ? 'みんなに共有' : '自分用'}
+                                            </span>
+                                            <span>${creator ? creator.avatar + ' ' + escapeHTML(creator.name) : ''}</span>
+                                        </div>
+                                    </div>
+                                </button>
+                                <button onclick="deleteTask('${t.id}')" class="p-1.5 text-warm-400 hover:text-coral-500 rounded-lg transition" title="削除">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            }
+        }
+
+        function renderMyHistoryTab() {
+            const activeMember = getActiveMember();
+            if (!activeMember) return;
+
+            const avatarEl = document.getElementById('my-history-avatar');
+            const nameEl = document.getElementById('my-history-name');
+            if (avatarEl) avatarEl.textContent = activeMember.avatar;
+            if (nameEl) nameEl.textContent = `${activeMember.name}の記録一覧`;
+
+            ['all', 'memo', 'tasks'].forEach(f => {
+                const btn = document.getElementById(`filter-my-${f}`);
+                if (!btn) return;
+                if (state.myHistoryFilter === f) {
+                    btn.className = 'flex-1 py-2 text-xs font-bold rounded-xl bg-warm-600 text-white shadow-sm transition';
+                } else {
+                    btn.className = 'flex-1 py-2 text-xs font-bold rounded-xl bg-white text-warm-700 border border-warm-200 transition';
+                }
+            });
+
+            const listContainer = document.getElementById('my-history-list');
+            if (!listContainer) return;
+
+            if (state.myHistoryFilter === 'tasks') {
+                const myTasks = state.tasks
+                    .filter(t => t.memberId === activeMember.id)
+                    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+                if (myTasks.length === 0) {
+                    listContainer.innerHTML = `<div class="bg-white rounded-3xl p-6 text-center text-xs text-warm-500 border border-warm-200">あなたが作成したタスクはまだありません</div>`;
+                } else {
+                    listContainer.innerHTML = myTasks.map(t => `
+                        <div class="bg-white rounded-2xl p-3.5 border border-warm-200 flex items-center justify-between">
+                            <div>
+                                <p class="text-sm font-bold ${t.completed ? 'line-through text-warm-400' : 'text-warm-900'}">${escapeHTML(t.title)}</p>
+                                <p class="text-[11px] text-warm-500 mt-0.5">${t.dateStr || ''} ${t.timeStr || ''} ・ ${t.scope === 'shared' ? 'みんなに共有' : '自分用メモタスク'}</p>
+                            </div>
+                            <span class="text-xs font-bold px-2.5 py-1 rounded-full ${t.completed ? 'bg-sage-100 text-sage-700' : 'bg-warm-100 text-warm-700'}">
+                                ${t.completed ? '完了' : '未完了'}
+                            </span>
+                        </div>
+                    `).join('');
+                }
+                return;
+            }
+
+            let myLogs = state.statusLogs
+                .filter(l => l.memberId === activeMember.id)
+                .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+            if (state.myHistoryFilter === 'memo') {
+                myLogs = myLogs.filter(l => (l.memo && l.memo.trim() !== '') || (l.pinnedAlert && l.pinnedAlert.trim() !== ''));
+            }
+
+            if (myLogs.length === 0) {
+                listContainer.innerHTML = `<div class="bg-white rounded-3xl p-6 text-center text-xs text-warm-500 border border-warm-200">該当する記録がまだありません。「+ 新規記録」から書いてみましょう！</div>`;
+            } else {
+                listContainer.innerHTML = myLogs.map(l => {
+                    const mental = MENTAL_STATES.find(x => x.id === l.mentalId) || MENTAL_STATES[0];
+                    const physical = PHYSICAL_LEVELS.find(x => x.level === l.physicalLevel) || PHYSICAL_LEVELS[2];
+                    return `
+                        <div class="bg-white rounded-3xl p-4 border border-warm-200 shadow-2xs space-y-2.5">
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="font-bold text-warm-700">${l.dateStr} ${String(l.hour).padStart(2, '0')}:00台</span>
+                                <div class="flex items-center gap-1.5">
+                                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${mental.color}">${mental.emoji} ${mental.label}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-warm-100 text-warm-800">${physical.emoji} Lv.${physical.level}</span>
+                                </div>
+                            </div>
+                            ${l.pinnedAlert ? `
+                                <div class="bg-coral-50 text-coral-800 text-xs font-bold px-3 py-1.5 rounded-xl border border-coral-200">
+                                    ⚠️ 重要事項: ${escapeHTML(l.pinnedAlert)}
+                                </div>
+                            ` : ''}
+                            ${l.ngList && l.ngList.length > 0 ? `
+                                <div class="flex flex-wrap gap-1">
+                                    ${l.ngList.map(ng => `<span class="text-[10px] bg-coral-100/70 text-coral-700 px-2 py-0.5 rounded-lg font-bold">✕ ${escapeHTML(ng)}</span>`).join('')}
+                                </div>
+                            ` : ''}
+                            ${l.memo ? `
+                                <p class="text-xs sm:text-sm text-warm-800 bg-warm-50 p-3 rounded-2xl border border-warm-100 leading-relaxed">${escapeHTML(l.memo)}</p>
+                            ` : ''}
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        // ==========================================
+        // 7. モーダル操作・イベントハンドラー
+        // ==========================================
+        window.switchTab = function(tabName) {
+            state.currentTab = tabName;
+            ['home', 'calendar', 'my-history'].forEach(t => {
+                const section = document.getElementById(`tab-${t}`);
+                const btn = document.getElementById(`nav-btn-${t}`);
+                if (section) section.classList.toggle('hidden', t !== tabName);
+                if (btn) {
+                    if (t === tabName) {
+                        btn.className = 'flex flex-col items-center justify-center w-24 py-1 rounded-2xl text-warm-700 bg-warm-100 font-bold transition';
+                    } else {
+                        btn.className = 'flex flex-col items-center justify-center w-24 py-1 rounded-2xl text-warm-500 hover:bg-warm-50 font-medium transition';
+                    }
+                }
+            });
+            renderAll();
+        };
+
+        window.setMemberFilter = function(memberId) {
+            state.selectedFilterMemberId = memberId;
+            renderHomeTab();
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        };
+
+        window.setMyHistoryFilter = function(filterType) {
+            state.myHistoryFilter = filterType;
+            renderMyHistoryTab();
+        };
+
+        window.openUpdateModal = function() {
+            const activeMember = getActiveMember();
+            if (!activeMember) return;
+
+            const latest = getLatestLogForMember(activeMember.id);
+            document.getElementById('modal-user-avatar').textContent = activeMember.avatar;
+            document.getElementById('modal-user-name').textContent = activeMember.name;
+            document.getElementById('current-hour-slot').textContent = formatHourSlot(new Date());
+
+            state.modalMentalId = latest?.mentalId || 'calm';
+            state.modalPhysicalLevel = latest?.physicalLevel || 3;
+            state.modalSelectedNgs = latest?.ngList ? [...latest.ngList] : [];
+
+            document.getElementById('input-pinned-alert').value = latest?.pinnedAlert || '';
+            document.getElementById('input-custom-ng').value = '';
+            document.getElementById('input-memo').value = '';
+
+            renderUpdateModalOptions();
+            document.getElementById('update-modal').classList.remove('hidden');
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        };
+
+        window.closeUpdateModal = function() {
+            document.getElementById('update-modal').classList.add('hidden');
+        };
+
+        function renderUpdateModalOptions() {
+            const mentalGrid = document.getElementById('mental-options-grid');
+            if (mentalGrid) {
+                mentalGrid.innerHTML = MENTAL_STATES.map(ms => {
+                    const selected = state.modalMentalId === ms.id;
+                    return `
+                        <button type="button" onclick="selectModalMental('${ms.id}')" class="p-2.5 rounded-2xl border-2 text-center transition flex flex-col items-center gap-1 ${selected ? 'border-warm-600 bg-warm-100 shadow-2xs scale-[1.02]' : 'border-warm-200 bg-white hover:bg-warm-50'}">
+                            <span class="text-xl">${ms.emoji}</span>
+                            <span class="text-[11px] font-bold text-warm-900">${ms.label}</span>
+                        </button>
+                    `;
+                }).join('');
+            }
+
+            const physicalGrid = document.getElementById('physical-options-grid');
+            if (physicalGrid) {
+                physicalGrid.innerHTML = PHYSICAL_LEVELS.map(pl => {
+                    const selected = state.modalPhysicalLevel === pl.level;
+                    return `
+                        <button type="button" onclick="selectModalPhysical(${pl.level})" class="p-2 rounded-2xl border-2 text-center transition flex flex-col items-center gap-0.5 ${selected ? 'border-warm-600 bg-warm-100 shadow-2xs scale-[1.03]' : 'border-warm-200 bg-white hover:bg-warm-50'}">
+                            <span class="text-lg">${pl.emoji}</span>
+                            <span class="text-[11px] font-bold text-warm-900">Lv.${pl.level}</span>
+                            <span class="text-[9px] text-warm-600">${pl.label}</span>
+                        </button>
+                    `;
+                }).join('');
+            }
+
+            const ngContainer = document.getElementById('ng-tags-container');
+            if (ngContainer) {
+                ngContainer.innerHTML = NG_PRESETS.map(ng => {
+                    const selected = state.modalSelectedNgs.includes(ng);
+                    return `
+                        <button type="button" onclick="toggleModalNg('${ng}')" class="px-3 py-1.5 rounded-full text-xs font-bold border transition ${selected ? 'bg-coral-500 text-white border-coral-500 shadow-2xs' : 'bg-white text-warm-700 border-warm-200 hover:bg-warm-100'}">
+                            ${selected ? '✕ ' : '+ '}${ng}
+                        </button>
+                    `;
+                }).join('');
+            }
+        }
+
+        window.selectModalMental = function(id) {
+            state.modalMentalId = id;
+            renderUpdateModalOptions();
+        };
+
+        window.selectModalPhysical = function(level) {
+            state.modalPhysicalLevel = level;
+            renderUpdateModalOptions();
+        };
+
+        window.toggleModalNg = function(ngText) {
+            if (state.modalSelectedNgs.includes(ngText)) {
+                state.modalSelectedNgs = state.modalSelectedNgs.filter(x => x !== ngText);
+            } else {
+                state.modalSelectedNgs.push(ngText);
+            }
+            renderUpdateModalOptions();
+        };
+
+        window.setAlertPreset = function(text) {
+            document.getElementById('input-pinned-alert').value = text;
+        };
+
+        window.handleStatusSubmit = async function(e) {
+            e.preventDefault();
+            const activeMember = getActiveMember();
+            if (!activeMember) return;
+
+            const now = new Date();
+            const dateStr = formatDateYMD(now);
+            const hour = now.getHours();
+
+            const customNgRaw = document.getElementById('input-custom-ng').value.trim();
+            const finalNgList = [...state.modalSelectedNgs];
+            if (customNgRaw) {
+                customNgRaw.split(/[、,]/).map(s => s.trim()).filter(Boolean).forEach(item => {
+                    if (!finalNgList.includes(item)) finalNgList.push(item);
+                });
+            }
+
+            const logObj = {
+                id: `log-${activeMember.id}-${dateStr}-${hour}`,
+                memberId: activeMember.id,
+                dateStr: dateStr,
+                hour: hour,
+                timestamp: now.getTime(),
+                mentalId: state.modalMentalId,
+                physicalLevel: state.modalPhysicalLevel,
+                pinnedAlert: document.getElementById('input-pinned-alert').value.trim(),
+                ngList: finalNgList,
+                memo: document.getElementById('input-memo').value.trim()
+            };
+
+            closeUpdateModal();
+            await saveStatusLogData(logObj);
+            showToast(`${activeMember.name}の状態を共有しました！`, 'success');
+        };
+
+        // カレンダー・タスク操作
+        window.changeMonth = function(delta) {
+            state.calendarMonth += delta;
+            if (state.calendarMonth < 0) {
+                state.calendarMonth = 11;
+                state.calendarYear -= 1;
+            } else if (state.calendarMonth > 11) {
+                state.calendarMonth = 0;
+                state.calendarYear += 1;
+            }
+            renderCalendarTab();
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        };
+
+        window.selectCalendarDate = function(dateStr) {
+            state.selectedDateStr = dateStr;
+            const taskDateInput = document.getElementById('new-task-date');
+            if (taskDateInput) taskDateInput.value = dateStr;
+            renderCalendarTab();
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        };
+
+        window.handleAddTask = async function(e) {
+            e.preventDefault();
+            const title = document.getElementById('new-task-title').value.trim();
+            if (!title) return;
+
+            const dateStr = document.getElementById('new-task-date').value || state.selectedDateStr;
+            const timeStr = document.getElementById('new-task-time').value || '';
+            const scope = document.getElementById('new-task-scope').value || 'shared';
+
+            const taskObj = {
+                id: `task-${Date.now()}`,
+                memberId: state.activeUserId,
+                title: title,
+                dateStr: dateStr,
+                timeStr: timeStr,
+                scope: scope,
+                completed: false,
+                createdAt: Date.now()
+            };
+
+            document.getElementById('new-task-title').value = '';
+            document.getElementById('new-task-time').value = '';
+            await saveTaskData(taskObj);
+            showToast('タスク・リマインダーを追加しました', 'success');
+        };
+
+        window.toggleTaskComplete = async function(taskId) {
+            const task = state.tasks.find(t => t.id === taskId);
+            if (!task) return;
+            await saveTaskData({ ...task, completed: !task.completed });
+        };
+
+        window.deleteTask = async function(taskId) {
+            await deleteTaskData(taskId);
+            showToast('タスクを削除しました');
+        };
+
+        // 招待制ルーム管理モーダル操作
+        window.openMemberModal = function() {
+            renderMemberModalContent();
+            document.getElementById('member-modal').classList.remove('hidden');
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        };
+
+        function renderMemberModalContent() {
+            const codeDisplay = document.getElementById('invite-code-display');
+            if (codeDisplay) codeDisplay.textContent = state.inviteCode;
+
+            const countLabel = document.getElementById('member-count-label');
+            if (countLabel) countLabel.textContent = state.members.length;
+
+            const listEl = document.getElementById('manage-members-list');
+            if (!listEl) return;
+
+            listEl.innerHTML = state.members.map(m => {
+                const isOwner = m.id === 'member-me';
+                const isCurrent = m.id === state.activeUserId;
+                return `
+                    <div class="flex items-center justify-between bg-white px-3 py-2.5 rounded-xl border border-warm-200 gap-2">
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                            <span class="text-xl shrink-0">${m.avatar}</span>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="text-sm font-bold text-warm-900 truncate">${escapeHTML(m.name)}</span>
+                                    ${isOwner ? '<span class="text-[10px] bg-warm-200 text-warm-800 px-1.5 py-0.2 rounded font-bold shrink-0">作成者</span>' : '<span class="text-[10px] bg-sage-100 text-sage-700 px-1.5 py-0.2 rounded font-bold shrink-0">招待参加</span>'}
+                                    ${isCurrent ? '<span class="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded font-bold shrink-0">操作中</span>' : ''}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="openProfileModal('${m.id}')" class="text-[11px] text-warm-700 hover:text-warm-900 bg-warm-100 hover:bg-warm-200 px-2 py-1 rounded-lg font-bold flex items-center gap-1 transition">
+                                <i data-lucide="pencil" class="w-3 h-3"></i>
+                                <span>名前変更</span>
+                            </button>
+                            ${!isOwner ? `
+                                <button type="button" onclick="handleRemoveMember('${m.id}')" class="p-1.5 text-warm-400 hover:text-coral-600 rounded-lg transition" title="メンバーから外す">
+                                    <i data-lucide="user-minus" class="w-4 h-4"></i>
+                                </button>
+                            ` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        window.closeMemberModal = function() {
+            document.getElementById('member-modal').classList.add('hidden');
+        };
+
+        // ==========================================
+        // 名前・アイコン変更専用モーダル操作
+        // ==========================================
+        window.openProfileModal = function(targetMemberId) {
+            const targetId = targetMemberId || state.activeUserId;
+            const targetMember = state.members.find(m => m.id === targetId) || getActiveMember();
+            if (!targetMember) return;
+
+            document.getElementById('profile-target-member-id').value = targetMember.id;
+            document.getElementById('profile-name-input').value = targetMember.name;
+            state.profileModalAvatar = targetMember.avatar || '🐰';
+
+            renderProfileAvatarGrid();
+            document.getElementById('profile-modal').classList.remove('hidden');
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+            setTimeout(() => {
+                const input = document.getElementById('profile-name-input');
+                if (input) input.focus();
+            }, 50);
+        };
+
+        window.closeProfileModal = function() {
+            document.getElementById('profile-modal').classList.add('hidden');
+        };
+
+        function renderProfileAvatarGrid() {
+            const grid = document.getElementById('profile-avatar-grid');
+            if (!grid) return;
+            grid.innerHTML = AVATAR_OPTIONS.map(emoji => {
+                const isSelected = state.profileModalAvatar === emoji;
+                return `
+                    <button type="button" onclick="selectProfileAvatar('${emoji}')" class="h-10 rounded-xl text-xl flex items-center justify-center border-2 transition ${isSelected ? 'border-warm-600 bg-warm-100 scale-105 shadow-2xs' : 'border-warm-200 bg-white hover:bg-warm-50'}">
+                        ${emoji}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        window.selectProfileAvatar = function(emoji) {
+            state.profileModalAvatar = emoji;
+            renderProfileAvatarGrid();
+        };
+
+        window.handleProfileSubmit = async function(e) {
+            e.preventDefault();
+            const targetId = document.getElementById('profile-target-member-id').value || state.activeUserId;
+            const targetMember = state.members.find(m => m.id === targetId);
+            if (!targetMember) return;
+
+            const newName = document.getElementById('profile-name-input').value.trim();
+            if (!newName) return;
+
+            const updatedMember = {
+                ...targetMember,
+                name: newName,
+                avatar: state.profileModalAvatar
+            };
+
+            closeProfileModal();
+            await saveMemberData(updatedMember);
+
+            const memberModal = document.getElementById('member-modal');
+            if (memberModal && !memberModal.classList.contains('hidden')) {
+                renderMemberModalContent();
+                if (typeof lucide !== 'undefined') lucide.createIcons();
+            }
+
+            showToast(`「${state.profileModalAvatar} ${newName}」に変更しました！`, 'success');
+        };
+
+        function fallbackCopyText(text) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                return true;
+            } catch (e) {
+                return false;
+            } finally {
+                document.body.removeChild(textarea);
+            }
+        }
+
+        window.copyInviteCode = function() {
+            if (fallbackCopyText(state.inviteCode)) {
+                showToast(`招待コード「${state.inviteCode}」をコピーしました！`, 'success');
+            }
+        };
+
+        window.copyInviteMessage = function() {
+            const msg = `【ゆるやかケアノート】完全招待制ルームへのご招待です🌿\n招待コード: ${state.inviteCode}\nアプリ内の「招待制」ボタンからこのコードを入力して参加してください。`;
+            if (fallbackCopyText(msg)) {
+                showToast('招待メッセージをコピーしました！LINE等で送れます', 'success');
+            }
+        };
+
+        window.regenerateInviteCode = async function() {
+            state.inviteCode = generateRandomInviteCode();
+            saveToLocalStorage();
+            renderMemberModalContent();
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+
+            if (isFirebaseReady && db) {
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'roomConfig', 'main'), { inviteCode: state.inviteCode }, { merge: true });
+                } catch (e) {}
+            }
+            showToast(`新しい招待コード「${state.inviteCode}」を発行しました`, 'success');
+        };
+
+        window.handleJoinWithInviteCode = async function(e) {
+            e.preventDefault();
+            const inputCode = document.getElementById('join-invite-code-input').value.trim().toUpperCase();
+            const avatar = document.getElementById('new-member-avatar').value;
+            const name = document.getElementById('new-member-name').value.trim();
+
+            if (inputCode !== state.inviteCode) {
+                showToast('招待コードが一致しません。正しいコードを確認してください', 'error');
+                return;
+            }
+            if (!name) return;
+
+            const newMember = {
+                id: `member-${Date.now()}`,
+                name: name,
+                avatar: avatar,
+                role: 'invited',
+                joinedAt: Date.now()
+            };
+
+            document.getElementById('join-invite-code-input').value = '';
+            document.getElementById('new-member-name').value = '';
+
+            await saveMemberData(newMember);
+            state.activeUserId = newMember.id;
+            saveToLocalStorage();
+            renderAll();
+            renderMemberModalContent();
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+            showToast(`${avatar} ${name}さんがルームに参加しました！`, 'success');
+        };
+
+        window.handleRemoveMember = async function(memberId) {
+            if (memberId === 'member-me') return;
+            await removeMemberData(memberId);
+            renderMemberModalContent();
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+            showToast('メンバーをルームから外しました');
+        };
+
+        // アカウント切替セレクト変更
+        const userSelectEl = document.getElementById('active-user-select');
+        if (userSelectEl) {
+            userSelectEl.addEventListener('change', (e) => {
+                state.activeUserId = e.target.value;
+                saveToLocalStorage();
+                renderAll();
+                const m = getActiveMember();
+                if (m) showToast(`操作中ユーザーを「${m.avatar} ${m.name}」に切り替えました`);
+            });
+        }
+
+        // アプリ起動
+        initDataLayer();
+    </script>
+</body>
+</html>
